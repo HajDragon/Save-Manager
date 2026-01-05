@@ -26,7 +26,7 @@ class AddChatDialog(ctk.CTkToplevel):
         
         # Window setup
         self.title("Edit Chat" if existing else "Add Chat Recipient")
-        self.geometry("400x250")
+        self.geometry("450x320")
         self.resizable(False, False)
         
         # Make modal
@@ -35,8 +35,8 @@ class AddChatDialog(ctk.CTkToplevel):
         
         # Center on parent
         self.update_idletasks()
-        x = master.winfo_rootx() + (master.winfo_width() - 400) // 2
-        y = master.winfo_rooty() + (master.winfo_height() - 250) // 2
+        x = master.winfo_rootx() + (master.winfo_width() - 450) // 2
+        y = master.winfo_rooty() + (master.winfo_height() - 320) // 2
         self.geometry(f"+{x}+{y}")
         
         self._create_widgets()
