@@ -86,23 +86,26 @@ class AddChatDialog(ctk.CTkToplevel):
         )
         self.chat_id_entry.pack(fill="x", pady=(0, 20))
         
-        # Buttons
+        # Buttons - Make save button prominent
         btn_frame = ctk.CTkFrame(container, fg_color="transparent")
         btn_frame.pack(fill="x")
         
         ctk.CTkButton(
             btn_frame,
             text="Cancel",
-            width=100,
+            width=120,
+            height=40,
             fg_color="transparent",
-            border_width=1,
+            border_width=2,
             command=self.destroy
-        ).pack(side="right", padx=(10, 0))
+        ).pack(side="left")
         
         ctk.CTkButton(
             btn_frame,
-            text="Save",
-            width=100,
+            text="💾 Save Chat",
+            width=180,
+            height=40,
+            font=ctk.CTkFont(size=14, weight="bold"),
             command=self._save
         ).pack(side="right")
     
