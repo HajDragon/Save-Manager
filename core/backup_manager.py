@@ -253,7 +253,8 @@ class BackupManager:
     def upload_backup(
         self,
         archive_path: str,
-        progress_callback: Optional[Callable[[str, int, int, str], None]] = None
+        progress_callback: Optional[Callable[[str, int, int, str], None]] = None,
+        specific_recipients: Optional[List[str]] = None
     ) -> bool:
         """
         Upload a backup archive to Telegram.
@@ -261,9 +262,10 @@ class BackupManager:
         Args:
             archive_path: Path to the archive file
             progress_callback: Progress callback function
+            specific_recipients: List of chat IDs to send to (None = all enabled)
             
         Returns:
-            True if successful
+            True if all uploads successful
         """
         if self.telegram_client is None:
             logger.error("Telegram not configured")
@@ -275,47 +277,81 @@ class BackupManager:
         
         archive_size = self.file_processor.get_archive_size(archive_path)
         
+        # Get recipients to send to
+        if specific_recipients:
+            recipients = [r for r in self.config.get_chat_recipients() if r.chat_id in specific_recipients]
+        else:
+            recipients = self.config.get_enabled_chat_recipients()
+            # Fallback to legacy chat_id if no recipients
+            if not recipients:
+                legacy_chat_id = self.config.get_telegram_config().get('chat_id')
+                if legacy_chat_id:
+                    from utils.config_manager import ChatRecipient
+                    recipients = [ChatRecipient(name="Legacy", chat_id=legacy_chat_id, enabled=True)]
+        
+        if not recipients:
+            logger.error("No recipients configured")
+            return False
+        
         try:
-            if progress_callback:
-                progress_callback("uploading", 0, 100, "Preparing upload...")
+            total_recipients = len(recipients)
+            all_successful = True
             
-            # Check if we need to split the archive
-            if not self.file_processor.is_within_telegram_limit(archive_path):
-                logger.info("Archive exceeds Telegram limit, splitting...")
+            for idx, recipient in enumerate(recipients):
                 if progress_callback:
-                    progress_callback("uploading", 10, 100, "Splitting large archive...")
+                    progress_callback("uploading", 0, 100, f"Uploading to {recipient.name} ({idx+1}/{total_recipients})...")
                 
-                parts = self.file_processor.split_archive(archive_path)
-                
-                if progress_callback:
-                    progress_callback("uploading", 20, 100, f"Uploading {len(parts)} parts...")
-                
-                success, failed = self.telegram_client.send_files(
-                    parts,
-                    caption_prefix=f"📦 {os.path.basename(archive_path)}"
+                # Create client for this recipient
+                telegram_config = self.config.get_telegram_config()
+                from core.telegram_client import TelegramClientSync
+                client = TelegramClientSync(
+                    bot_token=telegram_config['bot_token'],
+                    chat_id=recipient.chat_id
                 )
                 
-                # Clean up split files
-                for part in parts:
-                    try:
-                        os.remove(part)
-                    except:
-                        pass
-                
-                return failed == 0
-            else:
-                if progress_callback:
-                    progress_callback("uploading", 50, 100, "Uploading to Telegram...")
-                
-                success = self.telegram_client.send_file(
-                    archive_path,
-                    caption=f"📦 Backup: {os.path.basename(archive_path)}\n💾 Size: {FileProcessor.format_size(archive_size)}"
-                )
-                
-                if progress_callback:
-                    progress_callback("uploading", 100, 100, "Upload complete!")
-                
-                return success
+                # Check if we need to split the archive
+                if not self.file_processor.is_within_telegram_limit(archive_path):
+                    logger.info(f"Archive exceeds Telegram limit for {recipient.name}, splitting...")
+                    if progress_callback:
+                        progress_callback("uploading", 10, 100, f"Splitting archive for {recipient.name}...")
+                    
+                    parts = self.file_processor.split_archive(archive_path)
+                    
+                    if progress_callback:
+                        progress_callback("uploading", 20, 100, f"Uploading {len(parts)} parts to {recipient.name}...")
+                    
+                    success, failed = client.send_files(
+                        parts,
+                        caption_prefix=f"📦 {os.path.basename(archive_path)}"
+                    )
+                    
+                    # Clean up split files
+                    for part in parts:
+                        try:
+                            os.remove(part)
+                        except:
+                            pass
+                    
+                    if failed > 0:
+                        all_successful = False
+                        logger.error(f"Failed to upload to {recipient.name}")
+                else:
+                    if progress_callback:
+                        progress_callback("uploading", 50, 100, f"Uploading to {recipient.name}...")
+                    
+                    success = client.send_file(
+                        archive_path,
+                        caption=f"📦 Backup: {os.path.basename(archive_path)}\n💾 Size: {FileProcessor.format_size(archive_size)}\n👤 For: {recipient.name}"
+                    )
+                    
+                    if not success:
+                        all_successful = False
+                        logger.error(f"Failed to upload to {recipient.name}")
+            
+            if progress_callback:
+                progress_callback("uploading", 100, 100, f"Upload complete to {total_recipients} recipient(s)!")
+            
+            return all_successful
                 
         except Exception as e:
             logger.error(f"Upload failed: {e}")

@@ -10,6 +10,7 @@ import webbrowser
 
 from utils.config_manager import ConfigManager
 from core.telegram_client import TelegramClientSync, TELEGRAM_AVAILABLE
+from gui.chat_manager import ChatRecipientsManager
 
 
 class SettingsDialog(ctk.CTkToplevel):
@@ -70,8 +71,7 @@ class SettingsDialog(ctk.CTkToplevel):
         instructions = """1. Open Telegram and search for @BotFather
 2. Send /newbot and follow instructions
 3. Copy the bot token and paste below
-4. Start a chat with your bot
-5. Get your Chat ID from @userinfobot"""
+4. Add chat recipients (friends/family) to share with"""
         
         ctk.CTkLabel(
             info_frame,
@@ -114,49 +114,22 @@ class SettingsDialog(ctk.CTkToplevel):
             variable=self.show_token_var,
             command=self._toggle_token_visibility,
             height=24
-        ).pack(anchor="w", pady=(0, 15))
+        ).pack(anchor="w", pady=(0, 10))
         
-        # Chat ID field
-        ctk.CTkLabel(
-            tab,
-            text="Chat ID:",
-            font=ctk.CTkFont(size=13, weight="bold")
-        ).pack(anchor="w", pady=(0, 5))
-        
-        self.chat_id_entry = ctk.CTkEntry(
-            tab,
-            placeholder_text="Your numeric chat ID",
-            height=38
-        )
-        self.chat_id_entry.pack(fill="x", pady=(0, 15))
-        
-        # Connection status
-        self.status_frame = ctk.CTkFrame(tab, fg_color="transparent")
-        self.status_frame.pack(fill="x", pady=(0, 10))
-        
-        self.status_label = ctk.CTkLabel(
-            self.status_frame,
-            text="⚪ Not tested",
-            font=ctk.CTkFont(size=12)
-        )
-        self.status_label.pack(side="left")
-        
-        # Test connection button
-        self.test_btn = ctk.CTkButton(
-            tab,
-            text="Test Connection",
-            height=36,
-            command=self._test_connection
-        )
-        self.test_btn.pack(fill="x", pady=(0, 15))
-        
-        # Save button
+        # Save token button
         ctk.CTkButton(
             tab,
-            text="Save Telegram Settings",
-            height=40,
-            command=self._save_telegram_settings
-        ).pack(fill="x")
+            text="💾 Save Bot Token",
+            height=36,
+            command=self._save_telegram_token
+        ).pack(fill="x", pady=(0, 15))
+        
+        # Separator
+        ctk.CTkFrame(tab, height=2, fg_color=("gray80", "gray30")).pack(fill="x", pady=15)
+        
+        # Chat Recipients Manager
+        self.chat_manager = ChatRecipientsManager(tab, self.config)
+        self.chat_manager.pack(fill="both", expand=True)
     
     def _create_backup_tab(self):
         """Create backup settings tab."""
@@ -361,8 +334,6 @@ class SettingsDialog(ctk.CTkToplevel):
         telegram_config = self.config.get_telegram_config()
         if telegram_config.get('bot_token'):
             self.token_entry.insert(0, telegram_config['bot_token'])
-        if telegram_config.get('chat_id'):
-            self.chat_id_entry.insert(0, telegram_config['chat_id'])
         
         # Backup settings
         backup_settings = self.config.get_backup_settings()
@@ -419,48 +390,25 @@ class SettingsDialog(ctk.CTkToplevel):
         self.interval_menu.configure(state=state)
         self.time_entry.configure(state=state)
     
-    def _test_connection(self):
-        """Test Telegram connection."""
+    def _save_telegram_token(self):
+        """Save Telegram bot token."""
         token = self.token_entry.get().strip()
-        chat_id = self.chat_id_entry.get().strip()
         
-        if not token or not chat_id:
-            messagebox.showerror("Error", "Please enter both bot token and chat ID")
+        if not token:
+            messagebox.showerror("Error", "Please enter a bot token")
             return
         
-        if not TELEGRAM_AVAILABLE:
-            messagebox.showerror("Error", "python-telegram-bot package not installed")
-            return
-        
-        self.status_label.configure(text="🟡 Testing...")
-        self.test_btn.configure(state="disabled")
-        
-        def test_thread():
-            try:
-                client = TelegramClientSync(token, chat_id)
-                success = client.verify_connection()
-                
-                if success:
-                    self.after(0, lambda: self.status_label.configure(text="🟢 Connected successfully!"))
-                    self.after(0, lambda: messagebox.showinfo("Success", "Connection test successful!"))
-                else:
-                    self.after(0, lambda: self.status_label.configure(text="🔴 Connection failed"))
-                    self.after(0, lambda: messagebox.showerror("Error", "Could not connect to Telegram"))
-            except Exception as e:
-                self.after(0, lambda: self.status_label.configure(text="🔴 Error"))
-                self.after(0, lambda: messagebox.showerror("Error", f"Connection error: {str(e)}"))
-            finally:
-                self.after(0, lambda: self.test_btn.configure(state="normal"))
-        
-        threading.Thread(target=test_thread, daemon=True).start()
+        self.config.set_telegram_config(token)
+        messagebox.showinfo("Saved", "Bot token saved!\n\nNow add chat recipients below to send backups to.")
+        self.chat_manager.refresh()
     
-    def _save_telegram_settings(self):
-        """Save Telegram settings."""
-        token = self.token_entry.get().strip()
-        chat_id = self.chat_id_entry.get().strip()
-        
-        self.config.set_telegram_config(token, chat_id)
-        messagebox.showinfo("Saved", "Telegram settings saved successfully!")
+    def _test_connection(self):
+        """Test Telegram connection (removed - now tested per recipient)."""
+        messagebox.showinfo(
+            "Test Connection", 
+            "Connection testing is no longer needed here.\n\n"
+            "Add chat recipients and they will be verified when you send a backup."
+        )
     
     def _save_backup_settings(self):
         """Save backup settings."""

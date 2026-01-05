@@ -29,10 +29,26 @@ class DirectoryConfig:
 
 
 @dataclass
+class ChatRecipient:
+    """A Telegram chat recipient."""
+    name: str
+    chat_id: str
+    enabled: bool = True
+    
+    def to_dict(self) -> dict:
+        return asdict(self)
+    
+    @classmethod
+    def from_dict(cls, data: dict) -> 'ChatRecipient':
+        return cls(**data)
+
+
+@dataclass
 class TelegramConfig:
     """Telegram bot configuration."""
     bot_token: str = ""
-    chat_id: str = ""
+    chat_id: str = ""  # Legacy single chat ID (for backwards compatibility)
+    recipients: List[Dict] = field(default_factory=list)  # List of ChatRecipient dicts
     
     def to_dict(self) -> dict:
         return asdict(self)
@@ -156,18 +172,85 @@ class ConfigManager:
         """Get Telegram configuration."""
         return self._config['telegram'].copy()
     
-    def set_telegram_config(self, bot_token: str, chat_id: str) -> None:
-        """Set Telegram configuration."""
-        self._config['telegram'] = {
-            'bot_token': bot_token,
-            'chat_id': chat_id
-        }
+    def set_telegram_config(self, bot_token: str, chat_id: str = "") -> None:
+        """Set Telegram bot token (legacy method for single chat)."""
+        self._config['telegram']['bot_token'] = bot_token
+        if chat_id:
+            self._config['telegram']['chat_id'] = chat_id
         self.save()
     
     def is_telegram_configured(self) -> bool:
         """Check if Telegram is properly configured."""
         config = self._config['telegram']
-        return bool(config.get('bot_token') and config.get('chat_id'))
+        has_token = bool(config.get('bot_token'))
+        has_recipients = bool(self.get_chat_recipients())
+        has_legacy_chat = bool(config.get('chat_id'))
+        return has_token and (has_recipients or has_legacy_chat)
+    
+    # Chat Recipients Management
+    def get_chat_recipients(self) -> List[ChatRecipient]:
+        """Get all chat recipients."""
+        recipients = self._config['telegram'].get('recipients', [])
+        return [ChatRecipient.from_dict(r) for r in recipients]
+    
+    def add_chat_recipient(self, recipient: ChatRecipient) -> None:
+        """Add a chat recipient."""
+        if 'recipients' not in self._config['telegram']:
+            self._config['telegram']['recipients'] = []
+        
+        # Check for duplicates
+        for r in self._config['telegram']['recipients']:
+            if r['chat_id'] == recipient.chat_id:
+                return
+        
+        self._config['telegram']['recipients'].append(recipient.to_dict())
+        self.save()
+    
+    def remove_chat_recipient(self, chat_id: str) -> bool:
+        """Remove a chat recipient by chat ID."""
+        recipients = self._config['telegram'].get('recipients', [])
+        for i, r in enumerate(recipients):
+            if r['chat_id'] == chat_id:
+                del self._config['telegram']['recipients'][i]
+                self.save()
+                return True
+        return False
+    
+    def update_chat_recipient(self, chat_id: str, **kwargs) -> bool:
+        """Update a chat recipient's properties."""
+        recipients = self._config['telegram'].get('recipients', [])
+        for r in recipients:
+            if r['chat_id'] == chat_id:
+                r.update(kwargs)
+                self.save()
+                return True
+        return False
+    
+    def toggle_chat_recipient(self, chat_id: str) -> bool:
+        """Toggle a chat recipient's enabled status."""
+        recipients = self._config['telegram'].get('recipients', [])
+        for r in recipients:
+            if r['chat_id'] == chat_id:
+                r['enabled'] = not r['enabled']
+                self.save()
+                return r['enabled']
+        return False
+    
+    def get_enabled_chat_recipients(self) -> List[ChatRecipient]:
+        """Get all enabled chat recipients."""
+        return [r for r in self.get_chat_recipients() if r.enabled]
+    
+    def migrate_legacy_chat_id(self) -> None:
+        """Migrate old single chat_id to new recipients list."""
+        chat_id = self._config['telegram'].get('chat_id', '')
+        if chat_id and not self._config['telegram'].get('recipients'):
+            recipient = ChatRecipient(
+                name="Me",
+                chat_id=chat_id,
+                enabled=True
+            )
+            self._config['telegram']['recipients'] = [recipient.to_dict()]
+            self.save()
     
     # Directory Management
     def get_directories(self) -> List[DirectoryConfig]:

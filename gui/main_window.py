@@ -371,7 +371,12 @@ class MainWindow(ctk.CTk):
     def _update_telegram_status(self):
         """Update Telegram connection status indicator."""
         if self.config.is_telegram_configured():
-            self.telegram_status.configure(text="🟢 Telegram configured")
+            recipients = self.config.get_enabled_chat_recipients()
+            count = len(recipients)
+            if count > 0:
+                self.telegram_status.configure(text=f"🟢 Telegram: {count} recipient{'s' if count != 1 else ''} enabled")
+            else:
+                self.telegram_status.configure(text="🟡 Telegram configured - Add recipients in Settings")
         else:
             self.telegram_status.configure(text="🔴 Telegram not configured - Click Settings")
     
