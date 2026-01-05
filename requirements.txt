@@ -1,0 +1,23 @@
+# Core GUI Framework
+customtkinter>=5.2.0
+
+# Telegram Bot API
+python-telegram-bot>=20.7
+
+# File Monitoring
+watchdog>=3.0.0
+
+# Scheduling
+schedule>=1.2.0
+
+# Data Validation
+pydantic>=2.5.0
+
+# Async support
+aiofiles>=23.2.1
+
+# Windows notifications (optional)
+win10toast>=0.9; sys_platform == 'win32'
+
+# Packaging
+pyinstaller>=6.0.0
